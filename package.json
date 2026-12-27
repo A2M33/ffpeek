@@ -1,0 +1,14 @@
+{
+  "name": "ffpeek",
+  "version": "0.1.0",
+  "description": "See the frame after each filter in an ffmpeg command, and find the filter that breaks it",
+  "type": "module",
+  "bin": { "ffpeek": "bin/ffpeek.js" },
+  "files": ["bin", "src"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "keywords": ["ffmpeg", "filtergraph", "filter_complex", "debug", "video", "cli"],
+  "author": "A2M33",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/A2M33/ffpeek.git" }
+}

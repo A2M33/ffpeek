@@ -1,0 +1,4 @@
+node_modules/
+/ffpeek.html
+*.tgz
+/tmp/

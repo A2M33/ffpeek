@@ -1,0 +1,95 @@
+// Runs the installed ffmpeg on generated video. Set FFMPEG to test another build.
+import { before, after, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { readCommand } from "../src/command.js";
+import { main } from "../src/cli.js";
+import { peek } from "../src/peek.js";
+import { renderReport } from "../src/report.js";
+
+const ffmpeg = process.env.FFMPEG ?? "ffmpeg";
+let folder, clip, logo;
+before(() => {
+  folder = mkdtempSync(path.join(tmpdir(), "ffpeek-test-"));
+  clip = path.join(folder, "clip.mkv");
+  logo = path.join(folder, "logo.png");
+  execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=3", "-f", "lavfi", "-i", "sine=440:d=3", "-pix_fmt", "yuv420p", "-c:v", "ffv1", "-c:a", "pcm_s16le", clip]);
+  execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "color=red:s=40x20", "-frames:v", "1", logo]);
+});
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+async function look(args, times = [1]) {
+  const result = await peek({ ffmpeg, ...readCommand(args), times, timeout: 30000 });
+  const stage = (name) => result.stages.find((s) => s.name === name);
+  const pad = (name, shot = 0) => result.shots[shot].pads.get(stage(name)?.outputs[0].pad ?? name);
+  return { ...result, stage, pad };
+}
+
+test("shows size, format and notes per stage", async () => {
+  const r = await look(["-i", clip, "-i", logo, "-filter_complex", "[0:v]scale=160:-2,format=rgb24,hue=h=0[a];[a][1:v]overlay,fade=in:st=2:d=1[v]", "-map", "[v]", "out.mp4"]);
+  assert.deepEqual([r.failed.size, r.warnings], [0, []]);
+  assert.equal(r.pad("scale").info.size, "160x90");
+  assert.deepEqual(r.pad("fade").notes, ["black"]);
+  assert.deepEqual(r.pad("1:v").notes, ["one frame"]);
+  assert.ok(r.pad("1:v").picture);
+  assert.ok(!existsSync("out.mp4"));
+});
+
+test("leaves the pixel formats as ffmpeg picks them", async () => {
+  const graph = (probe) => `[0:v]scale=160:-2${probe("scale")},format=rgb24,hue=h=0${probe("hue")}[a];[a][1:v]overlay${probe("overlay")},negate`;
+  const plain = spawnSync(ffmpeg, ["-hide_banner", "-i", clip, "-i", logo, "-filter_complex", graph((n) => `,showinfo@${n}`), "-frames:v", "1", "-f", "null", "-"], { encoding: "utf8" }).stderr;
+  const r = await look(["-i", clip, "-i", logo, "-filter_complex", graph(() => ""), "x"]);
+  for (const name of ["scale", "hue", "overlay"]) assert.equal(r.pad(name).info.format, new RegExp(`showinfo@${name} .*? fmt:(\\S+)`).exec(plain)[1], name);
+});
+
+test("looks at more than one time", async () => {
+  const r = await look(["-i", clip, "-vf", "fade=in:st=1:d=1", "x"], [0.5, 2.5]);
+  assert.deepEqual(r.pad("fade", 0).notes, ["black"]);
+  assert.deepEqual(r.pad("fade", 1).notes, ["unchanged"]);
+});
+
+test("shows the last frame of a stage that ended", async () => {
+  const r = await look(["-i", clip, "-vf", "trim=0:0.5,negate", "x"]);
+  assert.deepEqual(r.pad("negate").notes, ["ends at 0.4 s"]);
+});
+
+test("names the filter that fails and keeps the ones before it", async () => {
+  const r = await look(["-i", clip, "-i", logo, "-filter_complex", "[0:v]negate[a];[a][1:v]hstack,vflip", "x"]);
+  assert.deepEqual([...r.failed.keys()], [r.stage("hstack").id]);
+  assert.match(r.failed.get(r.stage("hstack").id).join(" "), /height/);
+  assert.deepEqual([...r.blocked], [r.stage("vflip").id]);
+  assert.ok(r.pad("negate").picture);
+  assert.match(renderReport(r, ["-i", "<b>"]), /ffmpeg stops here/);
+  assert.ok(!renderReport(r, ["-i", "<b>"]).includes("<b>&"), "the command is escaped");
+});
+
+test("shows the input when the first filter fails", async () => {
+  const r = await look(["-i", clip, "-vf", "crop=9999:9999,negate", "x"]);
+  assert.ok(r.failed.has(r.stage("crop").id));
+  assert.ok(r.pad("0:v:0").picture);
+});
+
+test("measures sound", async () => {
+  const r = await look(["-i", clip, "-af", "volume=0,aresample=22050", "x"]);
+  assert.deepEqual(r.pad("volume").notes, ["silent"]);
+  assert.equal(r.pad("aresample").info.rate, 22050);
+  assert.ok(r.pad("0:a:0").picture);
+});
+
+test("stops on endless sources", async () => {
+  const r = await look(["-loop", "1", "-i", logo, "-filter_complex", "[0]setsar=1;anullsrc,volume=2", "x"]);
+  assert.deepEqual([r.failed.size, r.warnings], [0, []]);
+});
+
+test("writes the report and sets the exit code", async (t) => {
+  t.mock.method(console, "log", () => {});
+  t.mock.method(console, "error", () => {});
+  const out = path.join(folder, "r.html");
+  assert.equal(await main(["-o", out, "ffmpeg", "-i", clip, "-vf", "negate", "x"]), 0);
+  assert.match(readFileSync(out, "utf8"), /data:image\/png;base64/);
+  assert.equal(await main(["-o", out, "ffmpeg", "-i", clip, "-vf", "nosuchfilter", "x"]), 1);
+  assert.equal(await main(["ffmpeg", "-i", clip, "x"]), 2);
+});
