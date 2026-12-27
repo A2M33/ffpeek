@@ -11,7 +11,7 @@ This command puts a blurred copy of a phone clip behind the clip. The output tur
 You need [Node.js](https://nodejs.org) 20 or newer, and ffmpeg on your `PATH`.
 
 ```sh
-npm install -g github:A2M33/ffpeek
+npm install -g ffpeek
 ```
 
 ## Use
