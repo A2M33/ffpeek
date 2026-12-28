@@ -1,6 +1,6 @@
 {
   "name": "ffpeek",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See the frame after each filter in an ffmpeg command, and find the filter that breaks it",
   "type": "module",
   "bin": { "ffpeek": "bin/ffpeek.js" },
