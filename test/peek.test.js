@@ -66,6 +66,17 @@ test("names the filter that fails and keeps the ones before it", async () => {
   assert.ok(!renderReport(r, ["-i", "<b>"]).includes("<b>&"), "the command is escaped");
 });
 
+test("says when ffmpeg does not have the filter", async () => {
+  const r = await look(["-i", clip, "-vf", "negate,nosuchfilter=2", "x"]);
+  assert.match(r.failed.get(r.stage("nosuchfilter").id).join(" "), /no filter named nosuchfilter/);
+  assert.ok(r.pad("negate").picture);
+});
+
+test("reads the second video stream", async () => {
+  const r = await look(["-i", clip, "-i", logo, "-map", "0:v", "-map", "1:v", "-filter:v:1", "negate", "x"]);
+  assert.equal(r.pad("negate").info.size, "40x20");
+});
+
 test("shows the input when the first filter fails", async () => {
   const r = await look(["-i", clip, "-vf", "crop=9999:9999,negate", "x"]);
   assert.ok(r.failed.has(r.stage("crop").id));

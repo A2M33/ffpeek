@@ -14,6 +14,22 @@ test("gives -vf and -af their stream", () => {
   assert.deepEqual(r.graphs.map((g) => g.input), ["0:v:1", "0:a:0"]);
 });
 
+test("reads -filter with a stream index", () => {
+  const input = (...args) => readCommand(["-i", "a", "-i", "b", ...args, "o"]).graphs[0].input;
+  assert.equal(input("-filter:v", "hue"), "0:v:0");
+  assert.equal(input("-filter:a:2", "volume=2"), "0:a:2");
+  assert.equal(input("-map", "0:v", "-map", "1:v?", "-map", "0:a", "-filter:v:1", "hue"), "1:v");
+  assert.throws(() => input("-filter", "hue"), /which stream -filter is for/);
+  assert.throws(() => input("-filter:0", "hue"), CommandError);
+});
+
+test("reads -vf and -filter from a file", () => {
+  for (const option of ["-/vf", "-/filter:v", "-filter_script:v"]) {
+    const { graphs, inputs } = readCommand(["-i", "a", option, "g.txt", "o"], (p) => `from ${p}`);
+    assert.deepEqual([graphs, inputs], [[{ text: "from g.txt", input: "0:v:0" }], ["-i", "a"]], option);
+  }
+});
+
 test("reads a graph from a file", () => {
   assert.equal(readCommand(["-i", "a", "-/filter_complex", "g.txt", "o"], (p) => `from ${p}`).graphs[0].text, "from g.txt");
 });

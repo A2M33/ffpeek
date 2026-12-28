@@ -145,7 +145,7 @@ async function findFailures(ffmpeg, inputs, graph, at, timeout) {
     }
     const part = { prefix: graph.prefix, stages: withAncestors(graph.stages, stage.id) };
     const result = await peekOnce(ffmpeg, inputs, part, at, timeout);
-    if (result.code !== 0 && !result.timedOut) failed.set(stage.id, failureLines(result));
+    if (result.code !== 0 && !result.timedOut) failed.set(stage.id, stage.unknown ? [`This ffmpeg has no filter named ${stage.name}. Check the spelling, or use a build that includes it.`] : failureLines(result));
   }
   return { failed, blocked };
 }

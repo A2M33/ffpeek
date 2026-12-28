@@ -151,7 +151,7 @@ export function readStages(graphs, filters) {
           if (label === undefined) open.push(pad);
           return { pad, type, label };
         });
-        stages.push({ id, raw: filter.raw, name: filter.name, inputs, outputs, unknown: Boolean(signature.unknown) });
+        stages.push({ id, raw: filter.raw, name: filter.name, inputs, outputs, unknown: Boolean(signature.unknown) && filters.size > 0 });
       });
     }
   });
