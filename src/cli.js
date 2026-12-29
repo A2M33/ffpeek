@@ -93,8 +93,8 @@ export async function main(args) {
       console.log(HELP);
       return options.help ? 0 : 2;
     }
-    const { inputs, graphs } = readCommand(options.command);
-    const result = await peek({ ffmpeg: options.ffmpeg ?? process.env.FFMPEG ?? "ffmpeg", inputs, graphs, times: options.times, timeout: options.timeout * 1000 });
+    const { inputs, graphs, maps } = readCommand(options.command);
+    const result = await peek({ ffmpeg: options.ffmpeg ?? process.env.FFMPEG ?? "ffmpeg", inputs, graphs, maps, times: options.times, timeout: options.timeout * 1000 });
     const out = path.resolve(options.out);
     writeFileSync(out, renderReport(result, options.command));
     console.log(summary(result));

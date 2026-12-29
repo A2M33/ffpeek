@@ -53,5 +53,6 @@ export function readCommand(args, readFile = (path) => readFileSync(path, "utf8"
     const mapped = maps.filter((m) => new RegExp(`^\\d+:${type}(:\\d+)?\\??$`).test(m));
     graph.input = mapped[index]?.replace("?", "") ?? `0:${type}:${index}`;
   }
-  return { inputs, graphs: graphs.map(({ text, input }) => ({ text, input })) };
+  // Maps of whole streams. The ones in brackets are outputs of the graph.
+  return { inputs, graphs: graphs.map(({ text, input }) => ({ text, input })), maps: maps.filter((m) => /^-?\d/.test(m)) };
 }

@@ -66,7 +66,7 @@ ffpeek rewrites the filtergraph: each output goes through `split`, one copy cont
 - It reads `-vf`, `-af`, `-filter:v:1`, `-filter_complex`, `-lavfi` and graphs in files (`-/vf graph.txt`). With `-vf` it looks at the first video stream, or at the one you chose with `-map`. A plain `-filter` needs `:v` or `:a`.
 - ffmpeg decodes from the start of the input up to `--at`. For a late moment in a long file, put `-ss` before `-i`.
 - Frames on a GPU (`scale_cuda`, `overlay_qsv` and similar) need a `hwdownload` before ffpeek can show them.
-- If your graph leaves an input without a label, ffmpeg picks the stream, and the report has no card for it.
+- If an input has no label, as in `-filter_complex overlay`, ffmpeg picks the stream. The report shows which one (`[1:0]` is the first stream of the second input). This needs ffmpeg 7.0 or newer; with an older one that input has no card.
 
 ## Develop
 

@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GraphError, parseChains, parseFilterList, readStages, readStreams, withAncestors, writeTapped } from "../src/graph.js";
+import { GraphError, parseChains, parseFilterList, readStages, readStreams, withAncestors, writeProbes, writeTapped } from "../src/graph.js";
 
 const filters = parseFilterList(`
  .. split             V->N       Pass on the input to N video outputs.
  TS overlay           VV->V      Overlay a video source on top of the input.
  T. hue               V->V       Adjust the hue and saturation of the input video.
  .. scale             V->V       Scale the input video size.
+ .. hstack            N->V       Stack video inputs horizontally.
  .. concat            N->N       Concatenate audio and video streams.
  .. color             |->V       Provide an uniformly colored input.
  TS volume            A->A       Change input volume.
@@ -48,9 +49,20 @@ test("counts concat's pads from its options", () => {
   assert.deepEqual(readStreams(stages).length, 4);
 });
 
+test("counts the inputs of hstack without labels", () => {
+  const count = (text) => readStages([{ text }], filters).stages[0].inputs.length;
+  assert.deepEqual(["hstack", "[0:v]hstack", "hstack=3", "hstack=shortest=1:inputs=4"].map(count), [2, 2, 3, 4]);
+});
+
 test("keeps equal labels of two graphs apart", () => {
   const { stages } = readStages([{ text: "[0:v]hue[a];[a]hue" }, { text: "[1:v]hue[a];[a]hue" }], filters);
   assert.equal(new Set(stages.flatMap((s) => s.outputs.map((o) => o.pad))).size, 4);
+});
+
+test("probes read the same streams in the order of the text", () => {
+  const graphs = [{ text: "[x]hue[y];hue[x];[1:v][y]overlay;volume" }, { text: "hue", input: "0:v:0" }];
+  const probes = writeProbes(readStages(graphs, filters).stages, graphs);
+  assert.deepEqual(probes.map((p) => p.text), ["nullsink;[1:v]nullsink;anullsink;color=s=16x16:d=0.1[probe0]"]);
 });
 
 test("taps used pads through a split and the last pad directly", () => {

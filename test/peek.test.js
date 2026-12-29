@@ -72,6 +72,33 @@ test("says when ffmpeg does not have the filter", async () => {
   assert.ok(r.pad("negate").picture);
 });
 
+/** The inputs of a filter, as ffmpeg numbers them. */
+const picked = (r, name) => r.stage(name).inputs.map((i) => i.pad);
+const version = Number(/version n?(\d+)/.exec(execFileSync(ffmpeg, ["-version"], { encoding: "utf8" }))?.[1] ?? 99);
+const logsChoice = { skip: version < 7 && "ffmpeg logs the streams it picks since 7.0" };
+
+test("shows the streams ffmpeg picks for inputs without a label", logsChoice, async () => {
+  const r = await look(["-i", clip, "-i", logo, "-filter_complex", "overlay;volume=2", "x"]);
+  assert.deepEqual([picked(r, "overlay"), picked(r, "volume")], [["0:0", "1:0"], ["0:1"]]);
+  assert.equal(r.pad("0:0").info.size, "320x180");
+  assert.equal(r.pad("1:0").info.size, "40x20");
+  assert.equal(r.pad("overlay").info.size, "320x180");
+});
+
+test("picks a stream that no label before it uses", logsChoice, async () => {
+  const r = await look(["-i", clip, "-i", logo, "-filter_complex", "[0:v]negate[a];hue=s=0[b];[a][b]overlay", "x"]);
+  assert.deepEqual(picked(r, "hue"), ["1:0"]);
+  const late = await look(["-i", clip, "-i", logo, "-filter_complex", "hue=s=0[b];[0:v]negate[a];[a][b]overlay", "x"]);
+  assert.deepEqual(picked(late, "hue"), ["0:0"]);
+});
+
+test("names the filter that has no stream left", logsChoice, async () => {
+  const r = await look(["-i", clip, "-filter_complex", "overlay,negate", "x"]);
+  assert.match(r.failed.get(r.stage("overlay").id).join(" "), /no unused video stream/);
+  assert.deepEqual([...r.blocked], [r.stage("negate").id]);
+  assert.ok(r.pad("0:0").picture);
+});
+
 test("reads the second video stream", async () => {
   const r = await look(["-i", clip, "-i", logo, "-map", "0:v", "-map", "1:v", "-filter:v:1", "negate", "x"]);
   assert.equal(r.pad("negate").info.size, "40x20");

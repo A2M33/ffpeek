@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readStages, readStreams, withAncestors, writeTapped, parseFilterList } from "./graph.js";
+import { readStages, readStreams, withAncestors, writeProbes, writeTapped, parseFilterList } from "./graph.js";
 import { decodePng, emptyKind, looksSame } from "./png.js";
 
 function run(ffmpeg, args, timeout) {
@@ -61,6 +61,27 @@ export function readTap(log, { key, type }, last = false) {
   const peak = find(/Peak level dB:\s*(\S+)/);
   if (!source) return undefined;
   return { layout: source[1], format: source[2], rate: Number(source[3]), peak: peak && peak[1] !== "-inf" ? Number(peak[1]) : -Infinity };
+}
+
+/**
+ * Fills in the streams ffmpeg picks for inputs without a label. ffmpeg takes the first stream that
+ * nothing else uses, and -map counts as a use, so `maps` matter. Returns the filter that finds no
+ * stream, if any. Before 7.0 ffmpeg does not log its choice, and the inputs stay as they are.
+ */
+async function pickStreams(ffmpeg, inputs, stages, graphs, maps, timeout) {
+  const failed = new Map();
+  const probes = writeProbes(stages, graphs);
+  if (!probes.some((p) => p.inputs.some(({ input }) => input.pad === undefined))) return failed;
+  const args = [...probes.flatMap((p) => ["-filter_complex", p.text]), ...[...probes.map((p) => p.output), ...maps].flatMap((m) => ["-map", m])];
+  const { log } = await run(ffmpeg, ["-hide_banner", "-nostdin", "-nostats", "-v", "level+verbose", ...inputs, ...args, "-t", "0.1", "-f", "null", "-"], timeout);
+  for (const [, graph, index, stream] of log.matchAll(/\[fc#(\d+) @ [^\]]*\] \[verbose\] Binding unlabeled input (\d+) to input stream (\d+:\d+)/g)) {
+    const found = probes[graph]?.inputs[index];
+    if (found) found.input.pad = stream;
+  }
+  const none = /\[fc#(\d+) @ [^\]]*\] \[fatal\] Cannot find an? .*unlabeled input pad/.exec(log);
+  const open = none && probes[none[1]]?.inputs.find(({ input }) => input.pad === undefined);
+  if (open) failed.set(open.stage.id, [`ffmpeg finds no unused ${open.input.type === "A" ? "audio" : "video"} stream for an input of ${open.stage.name} that has no label. Label it, for example [0:${open.input.type.toLowerCase()}]${open.stage.name}.`]);
+  return failed;
 }
 
 async function peekOnce(ffmpeg, inputs, graph, at, timeout, only) {
@@ -154,12 +175,14 @@ async function findFailures(ffmpeg, inputs, graph, at, timeout) {
  * Peeks at a command at one or more times.
  * Returns the stages plus, per time, the pads with pictures, facts and notes.
  */
-export async function peek({ ffmpeg, inputs, graphs, times, timeout = 120000 }) {
+export async function peek({ ffmpeg, inputs, graphs, maps = [], times, timeout = 120000 }) {
   const list = await run(ffmpeg, ["-hide_banner", "-filters"], 20000);
   const graph = readStages(graphs, parseFilterList(list.out));
-  const failed = new Map();
+  const failed = await pickStreams(ffmpeg, inputs, graph.stages, graphs, maps, timeout);
   const blocked = new Set();
-  let usable = graph;
+  for (const s of graph.stages) if (s.parents.some((p) => failed.has(p) || blocked.has(p))) blocked.add(s.id);
+  const working = () => ({ ...graph, streams: readStreams(graph.stages), stages: graph.stages.filter((s) => !failed.has(s.id) && !blocked.has(s.id)) });
+  let usable = working();
   const shots = [];
   const warnings = [];
   for (const at of times) {
@@ -169,7 +192,7 @@ export async function peek({ ffmpeg, inputs, graphs, times, timeout = 120000 }) 
       if (found.failed.size === 0) warnings.push(...failureLines(result));
       for (const [id, lines] of found.failed) failed.set(id, lines);
       for (const id of found.blocked) blocked.add(id);
-      usable = { ...graph, streams: readStreams(graph.stages), stages: graph.stages.filter((s) => !failed.has(s.id) && !blocked.has(s.id)) };
+      usable = working();
       if (found.failed.size && usable.stages.length + usable.streams.length) result = await peekOnce(ffmpeg, inputs, usable, at, timeout);
     }
     if (result.timedOut) warnings.push(`ffmpeg was still running after ${timeout / 1000} s at ${at} s, so ffpeek stopped it. Some stages may be missing.`);

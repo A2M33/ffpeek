@@ -23,6 +23,10 @@ test("reads -filter with a stream index", () => {
   assert.throws(() => input("-filter:0", "hue"), CommandError);
 });
 
+test("keeps the maps of streams, not of graph outputs", () => {
+  assert.deepEqual(readCommand(["-i", "a", "-lavfi", "hue[v]", "-map", "[v]", "-map", "0:a?", "o"]).maps, ["0:a?"]);
+});
+
 test("reads -vf and -filter from a file", () => {
   for (const option of ["-/vf", "-/filter:v", "-filter_script:v"]) {
     const { graphs, inputs } = readCommand(["-i", "a", option, "g.txt", "o"], (p) => `from ${p}`);

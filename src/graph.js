@@ -109,6 +109,9 @@ function outputPads(filter, signature, inputTypes) {
   }
 }
 
+/** Filters whose first option is the number of inputs, 2 unless set. */
+const COUNTED = /^([hvx]stack(_\w+)?|a?mix|amerge|a?interleave|a?streamselect)$/;
+
 /** Media types of the input pads. For filters with a variable number, `given` pads decide. */
 function inputPads(filter, signature, given) {
   if (!signature.in.includes("N")) return signature.in;
@@ -117,7 +120,8 @@ function inputPads(filter, signature, given) {
     return segment.repeat(number(option(filter.raw, ["n"], 0), 2));
   }
   const type = signature.out === "A" || filter.name.startsWith("a") ? "A" : "V";
-  return type.repeat(Math.max(given, 1));
+  const wanted = COUNTED.test(filter.name) ? number(option(filter.raw, ["inputs", "nb_inputs", "n"], 0), 2) : 1;
+  return type.repeat(Math.max(given, wanted));
 }
 
 /**
@@ -151,7 +155,7 @@ export function readStages(graphs, filters) {
           if (label === undefined) open.push(pad);
           return { pad, type, label };
         });
-        stages.push({ id, raw: filter.raw, name: filter.name, inputs, outputs, unknown: Boolean(signature.unknown) && filters.size > 0 });
+        stages.push({ id, graph: g, raw: filter.raw, name: filter.name, inputs, outputs, unknown: Boolean(signature.unknown) && filters.size > 0 });
       });
     }
   });
@@ -176,6 +180,24 @@ function sortStages(stages) {
   };
   stages.forEach(visit);
   return sorted;
+}
+
+/**
+ * One graph per -filter_complex that only reads the streams the real one reads, in the same
+ * order, so that ffmpeg's log tells which stream it picks for each input without a label.
+ * `inputs[n]` is the stage input that ffmpeg calls input n of that graph.
+ */
+export function writeProbes(stages, graphs) {
+  const made = new Set(stages.flatMap((s) => s.outputs.map((o) => o.pad)));
+  const probes = [];
+  graphs.forEach(({ input }, g) => {
+    if (input) return;
+    const own = stages.filter((s) => s.graph === g).sort((a, b) => a.id - b.id);
+    const inputs = own.flatMap((stage) => stage.inputs.filter((i) => !made.has(i.pad)).map((i) => ({ stage, input: i })));
+    const sinks = inputs.map(({ input: i }) => `${i.pad === undefined ? "" : `[${i.pad}]`}${i.type === "A" ? "anullsink" : "nullsink"}`);
+    probes.push({ inputs, output: `[probe${g}]`, text: [...sinks, `color=s=16x16:d=0.1[probe${g}]`].join(";") });
+  });
+  return probes;
 }
 
 /** The streams the graph reads directly, such as "0:v", each once. */
