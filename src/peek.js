@@ -121,7 +121,7 @@ async function addLastFrames(ffmpeg, inputs, graph, pads, timeout) {
 }
 
 /** Adds "black", "unchanged" and similar notes to the pads. */
-function addNotes(stages, pads) {
+function addNotes(stages, pads, at) {
   const decoded = new Map();
   for (const [pad, p] of pads) {
     p.notes = [];
@@ -139,6 +139,8 @@ function addNotes(stages, pads) {
         continue;
       }
       if (p.ended !== undefined) p.notes.push(p.info.count > 1 ? `ends at ${Number(p.ended.toFixed(2))} s` : "one frame");
+      // The first frame from `at` on is at most one frame away, unless the stream has a gap there.
+      else if (p.info && p.info.time - at > 1.5 / (p.info.fps ?? 1)) p.notes.push(`next frame at ${Number(p.info.time.toFixed(2))} s`);
       const empty = emptyKind(decoded.get(pad));
       if (empty) p.notes.push(empty);
     }
@@ -197,7 +199,7 @@ export async function peek({ ffmpeg, inputs, graphs, maps = [], times, timeout =
     }
     if (result.timedOut) warnings.push(`ffmpeg was still running after ${timeout / 1000} s at ${at} s, so ffpeek stopped it. Some stages may be missing.`);
     else await addLastFrames(ffmpeg, inputs, usable, result.pads, timeout);
-    addNotes(usable.stages, result.pads);
+    addNotes(usable.stages, result.pads, at);
     shots.push({ at, pads: result.pads });
   }
   return { stages: graph.stages, failed, blocked, shots, warnings: [...new Set(warnings)] };

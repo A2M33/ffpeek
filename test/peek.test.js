@@ -56,6 +56,13 @@ test("shows the last frame of a stage that ended", async () => {
   assert.deepEqual(r.pad("negate").notes, ["ends at 0.4 s"]);
 });
 
+test("says when the frame comes from later than the chosen time", async () => {
+  const r = await look(["-i", clip, "-vf", "fps=5,trim=2:3,negate,setpts=PTS-STARTPTS", "x"], [0.5]);
+  assert.deepEqual(r.pad("fps").notes, []);
+  assert.deepEqual(r.pad("negate").notes, ["next frame at 2 s"]);
+  assert.deepEqual(r.pad("setpts").notes, []);
+});
+
 test("names the filter that fails and keeps the ones before it", async () => {
   const r = await look(["-i", clip, "-i", logo, "-filter_complex", "[0:v]negate[a];[a][1:v]hstack,vflip", "x"]);
   assert.deepEqual([...r.failed.keys()], [r.stage("hstack").id]);

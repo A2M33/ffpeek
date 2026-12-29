@@ -50,6 +50,7 @@ ffpeek exits with 0 if all filters ran, 1 if ffmpeg failed or timed out, and 2 i
 - `black`, `transparent`: the whole frame is.
 - `unchanged`: the filter left this frame as it was. A `fade` that has not started looks like this.
 - `ends at 0.48 s`: the stream stops before the time you asked for, so you see its last frame.
+- `next frame at 10 s`: the stream has no frame at the time you asked for, so you see a later one. You get this after `trim=10:12` without `setpts=PTS-STARTPTS`.
 - `one frame`: a still image.
 - `silent`, `clipping`: no sound, or a peak at 0 dB or above. Sound shows as a waveform of its first 60 seconds.
 
