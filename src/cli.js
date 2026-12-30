@@ -15,7 +15,8 @@ Put ffpeek in front of your command. It reads the inputs and filters, writes
 ffpeek.html, and leaves the output file of your command alone.
 
 Options
-  --at <times>       Seconds to look at, for example 2 or 0,2.5,10 (default 1)
+  --at <times>       Times to look at, in seconds or as ffmpeg writes them:
+                     2 or 0,2.5,1:30 or 500ms (default 1)
   -o, --out <file>   Report file (default ffpeek.html)
   --open             Open the report in the browser
   --timeout <s>      Stop ffmpeg after this many seconds (default 120)
@@ -23,6 +24,14 @@ Options
   --version          Show the version
 
 Set FFMPEG to use another ffmpeg.`;
+
+/** Seconds from a time as ffmpeg takes it: 2.5, 2.5s, 500ms, 200us, 1:30 or 00:01:30.5. NaN if it is none of these. */
+export function readTime(text) {
+  const plain = /^(\d+\.?\d*|\.\d+)(s|ms|us)?$/.exec(text.trim());
+  if (plain) return Number(plain[1]) / { s: 1, ms: 1e3, us: 1e6 }[plain[2] ?? "s"];
+  const clock = /^(?:(\d+):)?([0-5]?\d):([0-5]?\d(?:\.\d*)?)$/.exec(text.trim());
+  return clock ? Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3]) : NaN;
+}
 
 export function readOptions(args) {
   const options = { times: [1], out: "ffpeek.html", open: false, timeout: 120 };
@@ -35,8 +44,8 @@ export function readOptions(args) {
     const arg = args[i];
     if (arg === "--at") {
       const text = value();
-      options.times = text.split(",").map((t) => (t.trim() === "" ? NaN : Number(t)));
-      if (options.times.some((t) => !Number.isFinite(t) || t < 0)) throw new CommandError(`--at takes seconds, such as 2 or 0,2.5. Got: ${text}`);
+      options.times = text.split(",").map(readTime);
+      if (options.times.some((t) => !Number.isFinite(t))) throw new CommandError(`--at takes times such as 2, 0,2.5 or 1:30. Got: ${text}`);
     } else if (arg === "-o" || arg === "--out") options.out = value();
     else if (arg === "--open") options.open = true;
     else if (arg === "--timeout") {

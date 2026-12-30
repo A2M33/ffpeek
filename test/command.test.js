@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CommandError, readCommand } from "../src/command.js";
-import { readOptions } from "../src/cli.js";
+import { readOptions, readTime } from "../src/cli.js";
 
 test("keeps input options and drops the output", () => {
   const r = readCommand(["-y", "-v", "quiet", "-ss", "5", "-i", "a.mp4", "-loop", "1", "-i", "b.png", "-filter_complex", "overlay", "-c:v", "libx264", "out.mp4"]);
@@ -40,6 +40,13 @@ test("reads a graph from a file", () => {
 
 test("needs filters", () => {
   assert.throws(() => readCommand(["-i", "a.mp4", "o.mp4"]), CommandError);
+});
+
+test("reads times as ffmpeg writes them", () => {
+  const times = { 2: 2, ".5": 0.5, "2.5s": 2.5, "500ms": 0.5, "200us": 0.0002, "1:30": 90, "00:01:23.5": 83.5, "100:00:00": 360000 };
+  for (const [text, seconds] of Object.entries(times)) assert.equal(readTime(text), seconds, text);
+  for (const text of ["", "-1", "1:60", "60:00", "1:2:3:4", "2m", "1e3", "abc"]) assert.ok(Number.isNaN(readTime(text)), text);
+  assert.deepEqual(readOptions(["--at", "0,1:30, 500ms"]).times, [0, 90, 0.5]);
 });
 
 test("splits its own options from the command", () => {

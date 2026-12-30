@@ -36,7 +36,7 @@ You get the same facts in the terminal:
 
 | Option | |
 |---|---|
-| `--at 2` or `--at 0,2.5,10` | Seconds to look at. The default is 1. With more than one time, the report has a button for each |
+| `--at 2` or `--at 0,2.5,1:30` | Times to look at, in seconds or as ffmpeg writes them (`00:01:30.5`, `500ms`). The default is 1. With more than one time, the report has a button for each |
 | `-o report.html` | Where to write the report |
 | `--open` | Open the report in your browser |
 | `--timeout 300` | Stop ffmpeg after this many seconds. The default is 120 |
