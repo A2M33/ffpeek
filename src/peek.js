@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readStages, readStreams, withAncestors, writeProbes, writeTapped, parseFilterList } from "./graph.js";
+import { checkOutput } from "./encode.js";
 import { decodePng, emptyKind, looksSame } from "./png.js";
 
 function run(ffmpeg, args, timeout) {
@@ -32,8 +33,8 @@ function run(ffmpeg, args, timeout) {
 /** ffmpeg's error lines, without addresses and the names of ffpeek's own taps. */
 export function errorLines(log) {
   const lines = log.split(/\r?\n/).filter((l) => /\[(error|fatal)\]/.test(l));
-  const clean = lines.map((l) => l.replace(/\[(error|fatal)\]\s*/, "").replace(/^(\[[^\]]* @ [^\]]*\]\s*)+/, "").trim());
-  return [...new Set(clean)].filter((l) => l && !/^(Conversion failed|Error (opening output|binding|sending|while filtering|initializing complex|initializing a simple|reinitializing|configuring|parsing filterchain|parsing a filter)|Task finished|Terminating thread|Failed to configure output pad|Nothing was written|Could not open encoder before EOF|Error initializing filters|Error : )/.test(l)).slice(0, 6);
+  const clean = lines.map((l) => l.replace(/\[(error|fatal)\]:?\s*/, "").replace(/^(\[[^\]]* @ [^\]]*\]\s*)+/, "").trim());
+  return [...new Set(clean)].filter((l) => l && !/^(Conversion failed|Error (opening output|binding|sending|while filtering|initializing complex|initializing a simple|reinitializing|configuring|parsing filterchain|parsing a filter)|Task finished|Terminating thread|Failed to configure output pad|Nothing was written|Could not open encoder before EOF|Error initializing filters|Error while opening encoder|Error selecting an encoder|Cannot open libx265|Could not write header|Error : )/.test(l)).slice(0, 6);
 }
 
 /** Why ffmpeg failed. A crash leaves no tagged error, so then show its last words and the exit code. */
@@ -175,9 +176,10 @@ async function findFailures(ffmpeg, inputs, graph, at, timeout) {
 
 /**
  * Peeks at a command at one or more times.
+ * `output` is what readOutput found; without it, only the filters are checked.
  * Returns the stages plus, per time, the pads with pictures, facts and notes.
  */
-export async function peek({ ffmpeg, inputs, graphs, maps = [], times, timeout = 120000 }) {
+export async function peek({ ffmpeg, inputs, graphs, maps = [], output, times, timeout = 120000 }) {
   const list = await run(ffmpeg, ["-hide_banner", "-filters"], 20000);
   const graph = readStages(graphs, parseFilterList(list.out));
   const failed = await pickStreams(ffmpeg, inputs, graph.stages, graphs, maps, timeout);
@@ -202,5 +204,12 @@ export async function peek({ ffmpeg, inputs, graphs, maps = [], times, timeout =
     addNotes(usable.stages, result.pads, at);
     shots.push({ at, pads: result.pads });
   }
-  return { stages: graph.stages, failed, blocked, shots, warnings: [...new Set(warnings)] };
+  const pads = shots.find((s) => s.pads.size)?.pads ?? new Map();
+  const refused = await checkOutput({ output, stages: usable.stages, pads, run: (args) => run(ffmpeg, args, timeout), explain: failureLines });
+  const ends = refused.map(({ lines, ...stage }, i) => {
+    const id = graph.stages.length + i;
+    failed.set(id, lines);
+    return { ...stage, id };
+  });
+  return { stages: [...graph.stages, ...ends], failed, blocked, shots, warnings: [...new Set(warnings)] };
 }

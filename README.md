@@ -43,7 +43,7 @@ You get the same facts in the terminal:
 
 Set the `FFMPEG` environment variable to use another ffmpeg.
 
-ffpeek exits with 0 if all filters ran, 1 if ffmpeg failed or timed out, and 2 if it could not read the command.
+ffpeek exits with 0 if all filters ran and the encoder takes the result, 1 if ffmpeg failed or timed out, and 2 if it could not read the command.
 
 ## What it marks
 
@@ -58,6 +58,18 @@ If ffmpeg refuses the command, ffpeek adds the filters one by one until it finds
 
 ![A report where hstack failed because its inputs have different heights](docs/failed.png)
 
+## Errors after the last filter
+
+Your filters can all run while the encoder refuses their result. To find that, ffpeek encodes one test frame with the size, pixel format and options of your command, and shows the reason:
+
+```
+  scale=-1:480                              853x480 yuv420p 30 fps SAR 2560:2559
+  -c:v libx264 -crf 20 small.mp4            FAILED
+      width not divisible by 2 (853x480)
+```
+
+It also catches a format that can't hold the codec (H.264 in `.webm`), a profile that can't hold the pixel format, and `-c copy` together with a filter. The test frame goes to a temporary folder.
+
 ## How it works
 
 ffpeek rewrites the filtergraph: each output goes through `split`, one copy continues to the next filter and the other becomes a small PNG. A `scale` filter sits before each PNG, so the conversion to RGB does not change the pixel formats inside your graph. The tests compare those formats with a plain ffmpeg run.
@@ -66,6 +78,7 @@ ffpeek rewrites the filtergraph: each output goes through `split`, one copy cont
 
 - It reads `-vf`, `-af`, `-filter:v:1`, `-filter_complex`, `-lavfi` and graphs in files (`-/vf graph.txt`). With `-vf` it looks at the first video stream, or at the one you chose with `-map`. A plain `-filter` needs `:v` or `:a`.
 - ffmpeg decodes from the start of the input up to `--at`. For a late moment in a long file, put `-ss` before `-i`.
+- The encoder check covers video, in commands with one output file.
 - Frames on a GPU (`scale_cuda`, `overlay_qsv` and similar) need a `hwdownload` before ffpeek can show them.
 - If an input has no label, as in `-filter_complex overlay`, ffmpeg picks the stream. The report shows which one (`[1:0]` is the first stream of the second input). This needs ffmpeg 7.0 or newer; with an older one that input has no card.
 

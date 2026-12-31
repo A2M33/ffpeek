@@ -38,6 +38,16 @@ test("reads a graph from a file", () => {
   assert.equal(readCommand(["-i", "a", "-/filter_complex", "g.txt", "o"], (p) => `from ${p}`).graphs[0].text, "from g.txt");
 });
 
+test("reads the output file and the options that decide what it takes", () => {
+  const output = (...args) => readCommand(["-i", "a", "-vf", "hue", ...args]).output;
+  const r = output("-map", "0:v", "-an", "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart", "dir/o.mp4");
+  assert.deepEqual([r.name, r.codec, r.args], ["o.mp4", "libx264", ["-c:v", "libx264", "-crf", "18"]]);
+  assert.equal(output("-c:v", "libx264", "-c", "copy", "o.mp4").codec, "copy");
+  assert.equal(output("-c:a", "copy", "o.mp4").codec, undefined);
+  assert.equal(output("-f", "flv", "rtmp://host/live?key=1").name, "output");
+  for (const args of [["a.mp4", "-c:v", "libx265", "b.mp4"], ["-vn", "o.mka"], ["-f", "sdl", "window"], ["-c:v:1", "copy", "o.mkv"], ["o"], ["-"]]) assert.equal(output(...args), undefined, args.join(" "));
+});
+
 test("needs filters", () => {
   assert.throws(() => readCommand(["-i", "a.mp4", "o.mp4"]), CommandError);
 });

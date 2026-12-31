@@ -1,5 +1,6 @@
 /** Takes the inputs and the filters out of an ffmpeg command line. */
 import { readFileSync } from "node:fs";
+import { readOutput } from "./encode.js";
 
 export class CommandError extends Error {}
 
@@ -54,5 +55,5 @@ export function readCommand(args, readFile = (path) => readFileSync(path, "utf8"
     graph.input = mapped[index]?.replace("?", "") ?? `0:${type}:${index}`;
   }
   // Maps of whole streams. The ones in brackets are outputs of the graph.
-  return { inputs, graphs: graphs.map(({ text, input }) => ({ text, input })), maps: maps.filter((m) => /^-?\d/.test(m)) };
+  return { inputs, graphs: graphs.map(({ text, input }) => ({ text, input })), maps: maps.filter((m) => /^-?\d/.test(m)), output: readOutput(rest.slice(inputs.length)) };
 }

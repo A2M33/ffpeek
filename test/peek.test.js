@@ -129,6 +129,23 @@ test("stops on endless sources", async () => {
   assert.deepEqual([r.failed.size, r.warnings], [0, []]);
 });
 
+test("says when the encoder refuses the size the filters give", { skip: !/libx264/.test(execFileSync(ffmpeg, ["-v", "error", "-encoders"], { encoding: "utf8" })) && "needs libx264" }, async () => {
+  const refusal = async (...args) => {
+    const r = await look(["-i", clip, ...args]);
+    const end = r.stages.find((s) => s.outputs.length === 0);
+    return end && r.failed.get(end.id).join(" ");
+  };
+  assert.match(await refusal("-vf", "scale=213:-2", "-c:v", "libx264", "o.mp4"), /width not divisible by 2.*write -2 instead of -1/);
+  assert.match(await refusal("-filter_complex", "[0:v]scale=99:99[v]", "-map", "[v]", "-c:v", "libx264", "o.mp4"), /not divisible by 2/);
+  assert.match(await refusal("-vf", "negate", "-c:v", "libx264", "o.webm"), /WebM/);
+  assert.match(await refusal("-vf", "negate", "-c", "copy", "o.mkv"), /can't filter it/);
+  assert.match(await refusal("-vf", "negate", "-c:v", "nosuch", "o.mkv"), /Unknown encoder/);
+  assert.equal(await refusal("-vf", "scale=212:-2", "-c:v", "libx264", "o.mp4"), undefined);
+  assert.equal(await refusal("-vf", "scale=213:-2,format=yuv444p", "-c:v", "libx264", "o.mp4"), undefined);
+  assert.equal(await refusal("-vf", "scale=213:-2", "o%03d.png"), undefined);
+  assert.equal(await refusal("-af", "volume=2", "-c:v", "copy", "o.mkv"), undefined);
+});
+
 test("writes the report and sets the exit code", async (t) => {
   t.mock.method(console, "log", () => {});
   t.mock.method(console, "error", () => {});
